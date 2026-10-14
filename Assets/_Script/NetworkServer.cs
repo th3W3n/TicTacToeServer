@@ -1,9 +1,19 @@
 using UnityEngine;
-// using UnityEngine.Assertions;
 using Unity.Collections;
+using System.Collections.Generic;
 using Unity.Networking.Transport;
+using Unity.Networking.Transport.Error;
 using System.Text; //for encoding
 
+public enum TransportPipeline
+{
+    NotIdentified,
+    ReliableAndInOrder,
+    FireAndForget
+}
+
+//networking only: owns the socket and connections
+//forwards everything else to NetworkServerProcessing
 public class NetworkServer : MonoBehaviour
 {
     //NetworkDriver = wrapper class (with extra features) of a socket
@@ -11,17 +21,30 @@ public class NetworkServer : MonoBehaviour
     private NetworkDriver networkDriver;
     //each connection is a handle pointing to one client
     private NativeList<NetworkConnection> networkConnections;
-    NetworkPipeline reliableAndInOrderPipeline;
-    NetworkPipeline nonReliableNotInOrderedPipeline;
+    private NetworkPipeline reliableAndInOrderPipeline;
+    private NetworkPipeline nonReliableNotInOrderedPipeline;
+
+    private readonly Dictionary<int, NetworkConnection> idToConnectionLookup = new();
+    private readonly Dictionary<NetworkConnection, int> connectionToIDLookup = new();
 
     const ushort NetworkPort = 9001;
     const int MaxNumClientConnections = 1000;
 
+
     void Start()
     {
+        //singleton: only one server may exist
+        if (NetworkServerProcessing.GetNetworkServer() != null)
+        {
+            Debug.LogError("Another NetworkServer existed already");
+            Destroy(gameObject);
+            return;
+        }
+        NetworkServerProcessing.SetNetworkServer(this);
+        DontDestroyOnLoad(gameObject);
+
         //Allocator.Persistent = needs manual disposal in memory
         networkConnections = new(MaxNumClientConnections, Allocator.Persistent);
-
         networkDriver = NetworkDriver.Create();
         reliableAndInOrderPipeline = networkDriver.CreatePipeline(typeof(FragmentationPipelineStage), typeof(ReliableSequencedPipelineStage));
         nonReliableNotInOrderedPipeline = networkDriver.CreatePipeline(typeof(FragmentationPipelineStage));
@@ -32,30 +55,23 @@ public class NetworkServer : MonoBehaviour
 
         int error = networkDriver.Bind(endpoint);
         if (error != 0)
-            Debug.Log("Failed to bind to port " + NetworkPort);
+            Debug.LogError("Failed to bind to port " + NetworkPort);
         else
             networkDriver.Listen();
     }
 
     void OnDestroy()
     {
+        //only the real server clears the registration
+        if (NetworkServerProcessing.GetNetworkServer() == this)
+            NetworkServerProcessing.SetNetworkServer(null);
         if (networkDriver.IsCreated) networkDriver.Dispose();
         if (networkConnections.IsCreated) networkConnections.Dispose();
     }
 
     void Update()
     {
-        #region Check Input and Send Msg
-
-        if (Input.GetKeyDown(KeyCode.A))
-        {
-            for (int i = 0; i < networkConnections.Length; i++)
-            {
-                SendMessageToClient("Hello client's world, sincerely your network server", networkConnections[i]);
-            }
-        }
-
-        #endregion
+        if (!networkDriver.IsCreated) return;
 
         networkDriver.ScheduleUpdate().Complete();
 
@@ -77,10 +93,7 @@ public class NetworkServer : MonoBehaviour
 
         #region Accept New Connections
 
-        while (AcceptIncomingConnection())
-        {
-            Debug.Log("Accepted a client connection");
-        }
+        while (AcceptIncomingConnection()) { }
 
         #endregion
 
@@ -91,12 +104,15 @@ public class NetworkServer : MonoBehaviour
             if (!networkConnections[i].IsCreated)
                 continue;
 
+            int clientID = connectionToIDLookup[networkConnections[i]];
+
             while (PopNetworkEventAndCheckForData(networkConnections[i], out var networkEventType, out var streamReader, out var pipelineUsedToSendEvent))
             {
+                TransportPipeline pipelineUsed = TransportPipeline.NotIdentified;
                 if (pipelineUsedToSendEvent == reliableAndInOrderPipeline)
-                    Debug.Log("Network event from: reliableAndInOrderPipeline");
+                    pipelineUsed = TransportPipeline.ReliableAndInOrder;
                 else if (pipelineUsedToSendEvent == nonReliableNotInOrderedPipeline)
-                    Debug.Log("Network event from: nonReliableNotInOrderedPipeline");
+                    pipelineUsed = TransportPipeline.FireAndForget;
 
                 switch (networkEventType)
                 {
@@ -110,10 +126,14 @@ public class NetworkServer : MonoBehaviour
                         byte[] byteBuffer = new byte[sizeOfDataBuffer];
                         streamReader.ReadBytes(byteBuffer);
                         string msg = Encoding.Unicode.GetString(byteBuffer);
-                        ProcessReceivedMsg(msg, networkConnections[i]);
+                        NetworkServerProcessing.ReceivedMessageFromClient(msg, clientID, pipelineUsed);
                         break;
                     case NetworkEvent.Type.Disconnect:
-                        Debug.Log("Client has disconnected from server:" + (Unity.Networking.Transport.Error.DisconnectReason)streamReader.ReadByte());
+                        DisconnectReason reason = (DisconnectReason)streamReader.ReadByte();
+                        Debug.Log("Client " + clientID + " disconnected: " + reason);
+                        NetworkServerProcessing.DisconnectionEvent(clientID);
+                        idToConnectionLookup.Remove(clientID);
+                        connectionToIDLookup.Remove(networkConnections[i]);
                         networkConnections[i] = default;
                         break;
                 }
@@ -130,6 +150,14 @@ public class NetworkServer : MonoBehaviour
         if (connection == default) return false; //if nobody is waiting
 
         networkConnections.Add(connection);
+
+        //lowest free id, so ids of disconnected clients get reused
+        int id = 0;
+        while (idToConnectionLookup.ContainsKey(id)) id++;
+        idToConnectionLookup.Add(id, connection);
+        connectionToIDLookup.Add(connection, id);
+
+        NetworkServerProcessing.ConnectionEvent(id);
         return true;
     }
 
@@ -142,19 +170,22 @@ public class NetworkServer : MonoBehaviour
         return true;
     }
 
-    private void ProcessReceivedMsg(string msg, NetworkConnection sender)
+    public void SendMessageToClient(string msg, int connectionID, TransportPipeline pipeline)
     {
-        Debug.Log("Msg received = " + msg);
-    }
+        if (!idToConnectionLookup.TryGetValue(connectionID, out NetworkConnection connection))
+        {
+            Debug.LogWarning("SendMessageToClient: no client with id " + connectionID);
+            return;
+        }
 
-    public void SendMessageToClient(string msg, NetworkConnection networkConnection)
-    {
-        if (!networkConnection.IsCreated) return;
+        NetworkPipeline networkPipeline = pipeline == TransportPipeline.FireAndForget
+            ? nonReliableNotInOrderedPipeline
+            : reliableAndInOrderPipeline;
 
-        int status = networkDriver.BeginSend(reliableAndInOrderPipeline, networkConnection, out var streamWriter);
+        int status = networkDriver.BeginSend(networkPipeline, connection, out var streamWriter);
         if (status != 0)
         {
-            Debug.Log("BeginSend failed: " + status);
+            Debug.LogWarning("BeginSend failed: " + status);
             return;
         }
 
