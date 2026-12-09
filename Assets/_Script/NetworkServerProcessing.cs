@@ -4,9 +4,30 @@ using UnityEngine;
 //knows nothing about sockets (NetworkServer) or game rules (GameLogic)
 static public class NetworkServerProcessing
 {
+    #region Setup
+
+    static NetworkServer networkServer;
+    static GameLogic gameLogic;
+
+    static public void SetNetworkServer(NetworkServer _server)
+    {
+        networkServer = _server;
+    }
+    static public NetworkServer GetNetworkServer()
+    {
+        return networkServer;
+    }
+    static public void SetGameLogic(GameLogic _logic)
+    {
+        gameLogic = _logic;
+    }
+
+    #endregion
+
+
     #region Send and Receive Data Functions
 
-    static public void ReceivedMessageFromClient
+    static public void ReceiveMessageFromClient
     (string msg, int clientConnectionID, TransportPipeline pipeline)
     {
         Debug.Log("Network msg received =  " + msg + ", from connection id = " + clientConnectionID + ", from pipeline = " + pipeline);
@@ -38,7 +59,10 @@ static public class NetworkServerProcessing
             case ClientToServerSignifier.SignIn:
                 if (csv.Length != 3)
                 {
-                    SendToClient(ServerToClientSignifier.SignInFailed, clientConnectionID, "Invalid name or password format");
+                    SendToClient(
+                        ServerToClientSignifier.SignInFailed,
+                        clientConnectionID,
+                        "Invalid name or password format");
                     break;
                 }
                 gameLogic.SignIn(clientConnectionID, csv[1], csv[2]);
@@ -49,25 +73,25 @@ static public class NetworkServerProcessing
         }
     }
 
-    static public void SendMessageToClient(string msg, int clientConnectionID, TransportPipeline pipeline)
+    static public void SendToClient(
+        ServerToClientSignifier signifier,
+        int clientConnectionID,
+        string data = null,
+        TransportPipeline pipeline = TransportPipeline.ReliableAndInOrder)
     {
         if (networkServer == null)
         {
             Debug.LogWarning("SendMessageToClient: no NetworkServer registered");
             return;
         }
-        networkServer.SendMessageToClient(msg, clientConnectionID, pipeline);
-    }
-
-    static public void SendToClient(ServerToClientSignifier signifier, int clientConnectionID, string data = null, TransportPipeline pipeline = TransportPipeline.ReliableAndInOrder)
-    {
         string msg = ((int)signifier).ToString();
         if (data != null)
             msg += NetworkProtocol.Separator + data;
-        SendMessageToClient(msg, clientConnectionID, pipeline);
+        networkServer.SendMessageToClient(msg, clientConnectionID, pipeline);
     }
 
     #endregion
+
 
     #region Connection Events
 
@@ -78,26 +102,6 @@ static public class NetworkServerProcessing
     static public void DisconnectionEvent(int clientConnectionID)
     {
         Debug.Log("Client disconnection, ID == " + clientConnectionID);
-    }
-
-    #endregion
-
-    #region Setup
-
-    static NetworkServer networkServer;
-    static GameLogic gameLogic;
-
-    static public void SetNetworkServer(NetworkServer _server)
-    {
-        networkServer = _server;
-    }
-    static public NetworkServer GetNetworkServer()
-    {
-        return networkServer;
-    }
-    static public void SetGameLogic(GameLogic _logic)
-    {
-        gameLogic = _logic;
     }
 
     #endregion

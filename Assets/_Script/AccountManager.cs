@@ -62,9 +62,9 @@ public class AccountManager
 
         foreach (string line in File.ReadAllLines(filePath))
         {
-            string[] parts = line.Split(NetworkProtocol.Separator);
+            string[] parts = line.Split(NetworkProtocol.Separator);  //["wen", "123"]
             if (parts.Length == 2)
-                accounts[parts[0]] = parts[1];
+                accounts[parts[0]] = parts[1]; //accounts["wen"] = "123"
         }
     }
 }

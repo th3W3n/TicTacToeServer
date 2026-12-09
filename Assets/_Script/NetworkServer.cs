@@ -2,7 +2,7 @@ using UnityEngine;
 using Unity.Collections;
 using System.Collections.Generic;
 using Unity.Networking.Transport;
-using Unity.Networking.Transport.Error;
+using Unity.Networking.Transport.Error; //for DisconnectReason
 using System.Text; //for encoding
 
 public enum TransportPipeline
@@ -19,7 +19,8 @@ public class NetworkServer : MonoBehaviour
     //NetworkDriver = wrapper class (with extra features) of a socket
     //owns the socket, sends and receives packets, and keeps track of connections
     private NetworkDriver networkDriver;
-    //each connection is a handle pointing to one client
+    //each NetworkConnection is a lightweight handle (id + version) to a connection
+    //stored inside networkDriver; one connection = the link to one remote client
     private NativeList<NetworkConnection> networkConnections;
     private NetworkPipeline reliableAndInOrderPipeline;
     private NetworkPipeline nonReliableNotInOrderedPipeline;
@@ -28,7 +29,7 @@ public class NetworkServer : MonoBehaviour
     private readonly Dictionary<NetworkConnection, int> connectionToIDLookup = new();
 
     const ushort NetworkPort = 9001;
-    const int MaxNumClientConnections = 1000;
+    const int MaxNumClientConnections = 1000; //initial capacity, not hard limit
 
 
     void Start()
@@ -48,11 +49,11 @@ public class NetworkServer : MonoBehaviour
         networkDriver = NetworkDriver.Create();
         reliableAndInOrderPipeline = networkDriver.CreatePipeline(typeof(FragmentationPipelineStage), typeof(ReliableSequencedPipelineStage));
         nonReliableNotInOrderedPipeline = networkDriver.CreatePipeline(typeof(FragmentationPipelineStage));
+
         //NetworkEndpoint = a network target address and port pair
         //AnyIpv4 = any IPv4 address on this machine (0.0.0.0)
         NetworkEndpoint endpoint = NetworkEndpoint.AnyIpv4;
         endpoint.Port = NetworkPort;
-
         int error = networkDriver.Bind(endpoint);
         if (error != 0)
             Debug.LogError("Failed to bind to port " + NetworkPort);
@@ -73,10 +74,12 @@ public class NetworkServer : MonoBehaviour
     {
         if (!networkDriver.IsCreated) return;
 
+        //runs at the top of Update so the rest of the frame works with fresh driver state
         networkDriver.ScheduleUpdate().Complete();
 
         #region Remove Unused Connections
 
+        //length (actually added) not capacity (MaxNumClientConnections)
         for (int i = 0; i < networkConnections.Length; i++)
         {
             if (!networkConnections[i].IsCreated)
@@ -106,7 +109,11 @@ public class NetworkServer : MonoBehaviour
 
             int clientID = connectionToIDLookup[networkConnections[i]];
 
-            while (PopNetworkEventAndCheckForData(networkConnections[i], out var networkEventType, out var streamReader, out var pipelineUsedToSendEvent))
+            while (PopNetworkEventAndCheckForData(
+                networkConnections[i],
+                out var networkEventType,
+                out var streamReader,
+                out var pipelineUsedToSendEvent))
             {
                 TransportPipeline pipelineUsed = TransportPipeline.NotIdentified;
                 if (pipelineUsedToSendEvent == reliableAndInOrderPipeline)
@@ -118,6 +125,8 @@ public class NetworkServer : MonoBehaviour
                 {
                     case NetworkEvent.Type.Data:
                         int sizeOfDataBuffer = streamReader.ReadInt();
+                        //sizeOfDataBuffer < 0 || sizeOfDataBuffer > remaining
+                        //and 0 < sizeOfDataBuffer < remaining is just fine
                         if (sizeOfDataBuffer < 0 || sizeOfDataBuffer > streamReader.Length - streamReader.GetBytesRead())
                         {
                             Debug.LogWarning("Bad message size");
@@ -126,7 +135,7 @@ public class NetworkServer : MonoBehaviour
                         byte[] byteBuffer = new byte[sizeOfDataBuffer];
                         streamReader.ReadBytes(byteBuffer);
                         string msg = Encoding.Unicode.GetString(byteBuffer);
-                        NetworkServerProcessing.ReceivedMessageFromClient(msg, clientID, pipelineUsed);
+                        NetworkServerProcessing.ReceiveMessageFromClient(msg, clientID, pipelineUsed);
                         break;
                     case NetworkEvent.Type.Disconnect:
                         DisconnectReason reason = (DisconnectReason)streamReader.ReadByte();
@@ -161,7 +170,11 @@ public class NetworkServer : MonoBehaviour
         return true;
     }
 
-    private bool PopNetworkEventAndCheckForData(NetworkConnection networkConnection, out NetworkEvent.Type networkEventType, out DataStreamReader streamReader, out NetworkPipeline pipelineUsedToSendEvent)
+    private bool PopNetworkEventAndCheckForData(
+        NetworkConnection networkConnection,
+        out NetworkEvent.Type networkEventType,
+        out DataStreamReader streamReader,
+        out NetworkPipeline pipelineUsedToSendEvent)
     {
         networkEventType = networkConnection.PopEvent(networkDriver, out streamReader, out pipelineUsedToSendEvent);
 
@@ -170,7 +183,10 @@ public class NetworkServer : MonoBehaviour
         return true;
     }
 
-    public void SendMessageToClient(string msg, int connectionID, TransportPipeline pipeline)
+    public void SendMessageToClient(
+        string msg,
+        int connectionID,
+        TransportPipeline pipeline)
     {
         if (!idToConnectionLookup.TryGetValue(connectionID, out NetworkConnection connection))
         {
