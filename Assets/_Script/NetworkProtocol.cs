@@ -2,6 +2,7 @@ public enum ClientToServerSignifier
 {
     SignUp = 1, //"1,name,password"
     SignIn = 2, //"2,name,password"
+
     JoinRoom = 3, //"3,roomName"
     LeaveRoom = 4, //"4"
     SendChat = 5, //"5,text"
@@ -13,6 +14,7 @@ public enum ServerToClientSignifier
     SignUpFailed = 2, //"2,reason"
     SignInSucceeded = 3, //"3"
     SignInFailed = 4, //"4,reason"
+
     JoinRoomFailed = 5, //"5,reason"
     WaitingForOpponent = 6, //"6,roomName"
     GameStarted = 7, //"7,opponentName,mySymbol" (X always moves first)

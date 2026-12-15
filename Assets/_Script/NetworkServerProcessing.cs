@@ -102,6 +102,8 @@ static public class NetworkServerProcessing
     static public void DisconnectionEvent(int clientConnectionID)
     {
         Debug.Log("Client disconnection, ID == " + clientConnectionID);
+        if (gameLogic != null)
+            gameLogic.OnClientDisconnected(clientConnectionID);
     }
 
     #endregion

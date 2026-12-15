@@ -66,7 +66,16 @@ public class NetworkServer : MonoBehaviour
         //only the real server clears the registration
         if (NetworkServerProcessing.GetNetworkServer() == this)
             NetworkServerProcessing.SetNetworkServer(null);
-        if (networkDriver.IsCreated) networkDriver.Dispose();
+
+        if (networkDriver.IsCreated)
+        {
+            if (networkConnections.IsCreated)
+                for (int i = 0; i < networkConnections.Length; i++)
+                    if (networkConnections[i].IsCreated)
+                        networkConnections[i].Disconnect(networkDriver);
+            networkDriver.ScheduleUpdate().Complete();
+            networkDriver.Dispose();
+        }
         if (networkConnections.IsCreated) networkConnections.Dispose();
     }
 
