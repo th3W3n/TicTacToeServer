@@ -3,7 +3,7 @@ public enum ClientToServerSignifier
     SignUp = 1, //"1,name,password"
     SignIn = 2, //"2,name,password"
 
-    JoinRoom = 3, //"3,roomName"
+    CreateOrJoinRoom = 3, //"3,roomName"
     LeaveRoom = 4, //"4"
     SendChat = 5, //"5,text"
     MakeMove = 6, //"6,cellIndex" (cellIndex = 0-8)
@@ -15,7 +15,7 @@ public enum ServerToClientSignifier
     SignInSucceeded = 3, //"3"
     SignInFailed = 4, //"4,reason"
 
-    JoinRoomFailed = 5, //"5,reason"
+    CreateOrJoinRoomFailed = 5, //"5,reason"
     WaitingForOpponent = 6, //"6,roomName"
     GameStarted = 7, //"7,opponentName,mySymbol" (X always moves first)
     ObserverStarted = 8, //"8,playerX,playerO"
@@ -40,6 +40,6 @@ public static class NetworkProtocol
     public static bool IsValidField(string _s)
     {
         return !string.IsNullOrWhiteSpace(_s)
-            && _s.IndexOfAny(new[] { Separator, '\n', '\r' }) < 0;
+            && _s.IndexOfAny(new[] { Separator, '*', '\n', '\r' }) < 0;
     }
 }

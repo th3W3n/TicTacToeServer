@@ -67,6 +67,17 @@ static public class NetworkServerProcessing
                 }
                 gameLogic.SignIn(clientConnectionID, csv[1], csv[2]);
                 break;
+            case ClientToServerSignifier.CreateOrJoinRoom:
+                if (csv.Length != 2)
+                {
+                    SendToClient(ServerToClientSignifier.CreateOrJoinRoomFailed, clientConnectionID, "Invalid room name");
+                    break;
+                }
+                gameLogic.CreateOrJoinRoom(clientConnectionID, csv[1]);
+                break;
+            case ClientToServerSignifier.LeaveRoom:
+                gameLogic.LeaveRoom(clientConnectionID);
+                break;
             default:
                 Debug.LogWarning("Unknown signifier " + signifierValue + " from client " + clientConnectionID);
                 break;

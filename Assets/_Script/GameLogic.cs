@@ -6,6 +6,7 @@ using System.Collections.Generic;
 public class GameLogic : MonoBehaviour
 {
     private AccountManager accountManager;
+    private readonly RoomManager roomManager = new();
     private readonly Dictionary<int, string> signedInNames = new();
 
     private void Start()
@@ -57,6 +58,70 @@ public class GameLogic : MonoBehaviour
                 return true;
         return false;
     }
+    private string NameOf(int clientID) =>
+        signedInNames.TryGetValue(clientID, out string name) ? name : "Unknown";
+
+    #endregion
+
+
+    #region Game Rooms
+
+    public void CreateOrJoinRoom(int clientID, string roomName)
+    {
+        string failReason = null;
+        if (!signedInNames.ContainsKey(clientID)) failReason = "Please sign in first";
+        else if (!NetworkProtocol.IsValidField(roomName)) failReason = "Room name cannot be empty or contain ',' or '*'";
+        else if (roomManager.GetRoomOfClient(clientID) != null) failReason = "Already in a room";
+        if (failReason != null)
+        {
+            NetworkServerProcessing.SendToClient(ServerToClientSignifier.CreateOrJoinRoomFailed, clientID, failReason);
+            return;
+        }
+
+        GameRoom room = roomManager.CreateOrJoinRoom(clientID, roomName);
+        Debug.Log(NameOf(clientID) + " joined room " + room.Name);
+
+        if (room.Observers.Contains(clientID)) //game already started, joined as observer
+        {
+            NetworkServerProcessing.SendToClient(ServerToClientSignifier.ObserverStarted, clientID,
+                NameOf(room.Players[0]) + NetworkProtocol.Separator + NameOf(room.Players[1]));
+        }
+        else if (!room.IsFull) //room created
+        {
+            NetworkServerProcessing.SendToClient(ServerToClientSignifier.WaitingForOpponent, clientID, room.Name);
+        }
+        else //game started
+        {
+            int playerX = room.Players[0];
+            int playerO = room.Players[1];
+            NetworkServerProcessing.SendToClient(ServerToClientSignifier.GameStarted, playerX,
+                NameOf(playerO) + NetworkProtocol.Separator + NetworkProtocol.X);
+            NetworkServerProcessing.SendToClient(ServerToClientSignifier.GameStarted, playerO,
+                NameOf(playerX) + NetworkProtocol.Separator + NetworkProtocol.O);
+        }
+    }
+    public void LeaveRoom(int clientID)
+    {
+        GameRoom room = roomManager.GetRoomOfClient(clientID);
+        if (room == null) return;
+        Debug.Log(NameOf(clientID) + " left room " + room.Name);
+
+        if (room.IsFull && room.Players.Contains(clientID))
+        {
+            SendToRoom(room, ServerToClientSignifier.RoomClosed, NameOf(clientID) + " left the game", clientID);
+            //player leaving room after 2 players are filled closes the room directly
+            roomManager.CloseRoom(room);
+        }
+        else
+            //observer quitely leaves, or a waiting player leaving closes the room as well
+            roomManager.LeaveRoom(clientID);
+    }
+    private void SendToRoom(GameRoom room, ServerToClientSignifier signifier, string data, int exceptClientID = -1)
+    {
+        foreach (int member in room.Members())
+            if (member != exceptClientID)
+                NetworkServerProcessing.SendToClient(signifier, member, data);
+    }
 
     #endregion
 
@@ -65,6 +130,7 @@ public class GameLogic : MonoBehaviour
 
     public void OnClientDisconnected(int clientID)
     {
+        LeaveRoom(clientID);
         if (signedInNames.Remove(clientID, out string name))
             Debug.Log(name + " signed out (client " + clientID + " disconnected)");
     }

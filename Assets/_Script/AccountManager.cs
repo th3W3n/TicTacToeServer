@@ -19,10 +19,7 @@ public class AccountManager
     {
         if (!NetworkProtocol.IsValidField(_name) || !NetworkProtocol.IsValidField(_pass))
         {
-            _failReason
-                = "Name and password cannot be empty or contain '"
-                + NetworkProtocol.Separator
-                + "'";
+            _failReason = "Name and password cannot be empty or contain ',' or '*'";
             return false;
         }
         //only add key if the key does not exist in the dictionary
