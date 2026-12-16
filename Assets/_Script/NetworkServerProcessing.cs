@@ -85,6 +85,10 @@ static public class NetworkServerProcessing
                 if (csv.Length == 2)
                     gameLogic.SendChat(clientConnectionID, csv[1]);
                 break;
+            case ClientToServerSignifier.MakeMove:
+                if (csv.Length == 2 && int.TryParse(csv[1], out int cell))
+                    gameLogic.MakeMove(clientConnectionID, cell);
+                break;
             default:
                 Debug.LogWarning("Unknown signifier " + signifierValue + " from client " + clientConnectionID);
                 break;

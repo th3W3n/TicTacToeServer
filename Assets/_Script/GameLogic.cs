@@ -92,8 +92,13 @@ public class GameLogic : MonoBehaviour
 
         if (room.Observers.Contains(clientID)) //game already started, joined as observer
         {
-            NetworkServerProcessing.SendToClient(ServerToClientSignifier.ObserverStarted, clientID,
+            NetworkServerProcessing.SendToClient(
+                ServerToClientSignifier.ObserverStarted,
+                clientID,
                 NameOf(room.Players[0]) + NetworkProtocol.Separator + NameOf(room.Players[1]));
+            NetworkServerProcessing.SendToClient(ServerToClientSignifier.BoardUpdated, clientID, BoardData(room));
+            if (room.IsGameOver)
+                NetworkServerProcessing.SendToClient(ServerToClientSignifier.GameOver, clientID, room.Result);
         }
         else if (!room.IsFull) //room created
         {
@@ -107,6 +112,7 @@ public class GameLogic : MonoBehaviour
                 NameOf(playerO) + NetworkProtocol.Separator + NetworkProtocol.X);
             NetworkServerProcessing.SendToClient(ServerToClientSignifier.GameStarted, playerO,
                 NameOf(playerX) + NetworkProtocol.Separator + NetworkProtocol.O);
+            SendToRoom(room, ServerToClientSignifier.BoardUpdated, BoardData(room));
         }
     }
     public void LeaveRoom(int clientID)
@@ -132,7 +138,7 @@ public class GameLogic : MonoBehaviour
                 NetworkServerProcessing.SendToClient(signifier, member, data);
     }
 
-    //only the two players of a running match may chat; observers only watch
+    //only the two players of a running match may chat, observers only watch
     public void SendChat(int clientID, string text)
     {
         GameRoom room = roomManager.GetRoomOfClient(clientID);
@@ -141,6 +147,21 @@ public class GameLogic : MonoBehaviour
 
         SendToRoom(room, ServerToClientSignifier.ChatReceived, NameOf(clientID) + NetworkProtocol.Separator + text);
     }
+
+    public void MakeMove(int clientID, int cell)
+    {
+        GameRoom room = roomManager.GetRoomOfClient(clientID);
+        if (room == null || !room.TryMove(clientID, cell)) return;
+
+        SendToRoom(room, ServerToClientSignifier.BoardUpdated, BoardData(room));
+        if (room.IsGameOver)
+        {
+            SendToRoom(room, ServerToClientSignifier.GameOver, room.Result);
+            Debug.Log("Room " + room.Name + " game over: " + room.Result);
+        }
+    }
+    private static string BoardData(GameRoom room) =>
+        new string(room.Board) + NetworkProtocol.Separator + room.Turn + NetworkProtocol.Separator + room.LastCell;
 
     #endregion
 
