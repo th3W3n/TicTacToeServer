@@ -132,6 +132,16 @@ public class GameLogic : MonoBehaviour
                 NetworkServerProcessing.SendToClient(signifier, member, data);
     }
 
+    //only the two players of a running match may chat; observers only watch
+    public void SendChat(int clientID, string text)
+    {
+        GameRoom room = roomManager.GetRoomOfClient(clientID);
+        if (room == null || !room.IsFull || !room.Players.Contains(clientID)) return;
+        if (!NetworkProtocol.IsValidField(text)) return; //never trust the client
+
+        SendToRoom(room, ServerToClientSignifier.ChatReceived, NameOf(clientID) + NetworkProtocol.Separator + text);
+    }
+
     #endregion
 
 

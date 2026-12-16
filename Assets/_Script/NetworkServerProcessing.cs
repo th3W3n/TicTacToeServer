@@ -81,6 +81,10 @@ static public class NetworkServerProcessing
             case ClientToServerSignifier.SignOut:
                 gameLogic.SignOut(clientConnectionID);
                 break;
+            case ClientToServerSignifier.SendChat:
+                if (csv.Length == 2)
+                    gameLogic.SendChat(clientConnectionID, csv[1]);
+                break;
             default:
                 Debug.LogWarning("Unknown signifier " + signifierValue + " from client " + clientConnectionID);
                 break;
