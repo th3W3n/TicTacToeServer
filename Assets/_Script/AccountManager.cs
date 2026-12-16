@@ -19,13 +19,13 @@ public class AccountManager
     {
         if (!NetworkProtocol.IsValidField(_name) || !NetworkProtocol.IsValidField(_pass))
         {
-            _failReason = "Name and password cannot be empty or contain ',' or '*'";
+            _failReason = ServerText.InvalidAccount;
             return false;
         }
         //only add key if the key does not exist in the dictionary
         if (!accounts.TryAdd(_name, _pass))
         {
-            _failReason = "Name already taken";
+            _failReason = ServerText.NameTaken;
             return false;
         }
 
@@ -38,12 +38,12 @@ public class AccountManager
     {
         if (!accounts.TryGetValue(_name, out string storedPassword))
         {
-            _failReason = "Account not found";
+            _failReason = ServerText.AccountNotFound;
             return false;
         }
         if (storedPassword != _pass)
         {
-            _failReason = "Wrong password";
+            _failReason = ServerText.WrongPassword;
             return false;
         }
 

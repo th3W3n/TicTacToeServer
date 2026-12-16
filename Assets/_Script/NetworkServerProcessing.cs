@@ -27,7 +27,7 @@ static public class NetworkServerProcessing
 
     #region Send and Receive Data Functions
 
-    static public void ReceiveMessageFromClient
+    static public void ReceiveFromClient
     (string msg, int clientConnectionID, TransportPipeline pipeline)
     {
         Debug.Log("Network msg received =  " + msg + ", from connection id = " + clientConnectionID + ", from pipeline = " + pipeline);
@@ -51,7 +51,7 @@ static public class NetworkServerProcessing
                 //more parts means name or pass contained a separator
                 if (csv.Length != 3)
                 {
-                    SendToClient(ServerToClientSignifier.SignUpFailed, clientConnectionID, "Invalid name or password format");
+                    SendToClient(ServerToClientSignifier.SignUpFailed, clientConnectionID, ServerText.InvalidAccount);
                     break;
                 }
                 gameLogic.SignUp(clientConnectionID, csv[1], csv[2]);
@@ -62,7 +62,7 @@ static public class NetworkServerProcessing
                     SendToClient(
                         ServerToClientSignifier.SignInFailed,
                         clientConnectionID,
-                        "Invalid name or password format");
+                        ServerText.InvalidAccount);
                     break;
                 }
                 gameLogic.SignIn(clientConnectionID, csv[1], csv[2]);
@@ -70,13 +70,16 @@ static public class NetworkServerProcessing
             case ClientToServerSignifier.CreateOrJoinRoom:
                 if (csv.Length != 2)
                 {
-                    SendToClient(ServerToClientSignifier.CreateOrJoinRoomFailed, clientConnectionID, "Invalid room name");
+                    SendToClient(ServerToClientSignifier.CreateOrJoinRoomFailed, clientConnectionID, ServerText.InvalidRoomName);
                     break;
                 }
                 gameLogic.CreateOrJoinRoom(clientConnectionID, csv[1]);
                 break;
             case ClientToServerSignifier.LeaveRoom:
                 gameLogic.LeaveRoom(clientConnectionID);
+                break;
+            case ClientToServerSignifier.SignOut:
+                gameLogic.SignOut(clientConnectionID);
                 break;
             default:
                 Debug.LogWarning("Unknown signifier " + signifierValue + " from client " + clientConnectionID);

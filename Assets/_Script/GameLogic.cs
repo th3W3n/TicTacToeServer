@@ -41,13 +41,19 @@ public class GameLogic : MonoBehaviour
         }
         if (IsAccountInUse(name))
         {
-            NetworkServerProcessing.SendToClient(ServerToClientSignifier.SignInFailed, clientID, "Account already signed in");
+            NetworkServerProcessing.SendToClient(ServerToClientSignifier.SignInFailed, clientID, ServerText.AlreadySignedIn);
             return;
         }
 
         signedInNames[clientID] = name;
         Debug.Log("Client " + clientID + " signed in as " + name);
         NetworkServerProcessing.SendToClient(ServerToClientSignifier.SignInSucceeded, clientID);
+    }
+    public void SignOut(int clientID)
+    {
+        LeaveRoom(clientID); //safety: in case a client signs out from inside a room
+        if (signedInNames.Remove(clientID, out string name))
+            Debug.Log(name + " signed out (client " + clientID + ")");
     }
 
     //names are case-insensitive, like in AccountManager
@@ -69,9 +75,12 @@ public class GameLogic : MonoBehaviour
     public void CreateOrJoinRoom(int clientID, string roomName)
     {
         string failReason = null;
-        if (!signedInNames.ContainsKey(clientID)) failReason = "Please sign in first";
-        else if (!NetworkProtocol.IsValidField(roomName)) failReason = "Room name cannot be empty or contain ',' or '*'";
-        else if (roomManager.GetRoomOfClient(clientID) != null) failReason = "Already in a room";
+        if (!signedInNames.ContainsKey(clientID))
+            failReason = ServerText.NotSignedIn;
+        else if (!NetworkProtocol.IsValidField(roomName))
+            failReason = ServerText.InvalidRoomName;
+        else if (roomManager.GetRoomOfClient(clientID) != null)
+            failReason = ServerText.AlreadyInRoom;
         if (failReason != null)
         {
             NetworkServerProcessing.SendToClient(ServerToClientSignifier.CreateOrJoinRoomFailed, clientID, failReason);
@@ -108,7 +117,7 @@ public class GameLogic : MonoBehaviour
 
         if (room.IsFull && room.Players.Contains(clientID))
         {
-            SendToRoom(room, ServerToClientSignifier.RoomClosed, NameOf(clientID) + " left the game", clientID);
+            SendToRoom(room, ServerToClientSignifier.RoomClosed, ServerText.LeftGame(NameOf(clientID)), clientID);
             //player leaving room after 2 players are filled closes the room directly
             roomManager.CloseRoom(room);
         }
@@ -128,12 +137,7 @@ public class GameLogic : MonoBehaviour
 
     #region Connection
 
-    public void OnClientDisconnected(int clientID)
-    {
-        LeaveRoom(clientID);
-        if (signedInNames.Remove(clientID, out string name))
-            Debug.Log(name + " signed out (client " + clientID + " disconnected)");
-    }
+    public void OnClientDisconnected(int clientID) => SignOut(clientID);
 
     #endregion
 }

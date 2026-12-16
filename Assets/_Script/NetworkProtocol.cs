@@ -2,11 +2,12 @@ public enum ClientToServerSignifier
 {
     SignUp = 1, //"1,name,password"
     SignIn = 2, //"2,name,password"
+    SignOut = 3, //"3"
 
-    CreateOrJoinRoom = 3, //"3,roomName"
-    LeaveRoom = 4, //"4"
-    SendChat = 5, //"5,text"
-    MakeMove = 6, //"6,cellIndex" (cellIndex = 0-8)
+    CreateOrJoinRoom = 4, //"4,roomName"
+    LeaveRoom = 5, //"5"
+    SendChat = 6, //"6,text"
+    MakeMove = 7, //"7,cellIndex" (cellIndex = 0-8)
 }
 public enum ServerToClientSignifier
 {
@@ -31,15 +32,16 @@ public static class NetworkProtocol
 {
     public const char Separator = ',';
 
+    //a name/password/room name may not contain these
+    static readonly char[] ForbiddenChars = { Separator, '*', '\n', '\r' };
+    public const string FieldRule = "cannot be empty or contain ',' or '*'";
+
     //tic-tac-toe symbols
     public const char X = 'X';
     public const char O = 'O';
     public const char Empty = '-';
     public const string Draw = "Draw";
 
-    public static bool IsValidField(string _s)
-    {
-        return !string.IsNullOrWhiteSpace(_s)
-            && _s.IndexOfAny(new[] { Separator, '*', '\n', '\r' }) < 0;
-    }
+    public static bool IsValidField(string _s) =>
+        !string.IsNullOrWhiteSpace(_s) && _s.IndexOfAny(ForbiddenChars) < 0;
 }

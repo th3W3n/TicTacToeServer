@@ -144,7 +144,7 @@ public class NetworkServer : MonoBehaviour
                         byte[] byteBuffer = new byte[sizeOfDataBuffer];
                         streamReader.ReadBytes(byteBuffer);
                         string msg = Encoding.Unicode.GetString(byteBuffer);
-                        NetworkServerProcessing.ReceiveMessageFromClient(msg, clientID, pipelineUsed);
+                        NetworkServerProcessing.ReceiveFromClient(msg, clientID, pipelineUsed);
                         break;
                     case NetworkEvent.Type.Disconnect:
                         DisconnectReason reason = (DisconnectReason)streamReader.ReadByte();
